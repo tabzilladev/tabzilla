@@ -96,7 +96,7 @@ Notes:
 
 ### Continuous Integration
 
-CI runs on GitHub Actions (`macos-14` runner). It runs automatically on every
+CI runs on GitHub Actions (`macos-15` runner). It runs automatically on every
 pull request targeting `main`, and can also be triggered manually:
 
 ```bash
