@@ -249,22 +249,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func getSourceApp(from event: NSAppleEventDescriptor) -> String? {
         // Direct path: coerce the original sender address to a bundle ID.
-        if let sourceDescriptor = event.attributeDescriptor(forKeyword: AEKeyword(keyOriginalAddressAttr)) {
-            if let bundleIDDescriptor = sourceDescriptor.coerce(toDescriptorType: typeApplicationBundleID) {
-                if let bundleId = bundleIDDescriptor.stringValue {
-                    return bundleId
-                }
-            }
+        if let sourceDescriptor = event.attributeDescriptor(forKeyword: AEKeyword(keyOriginalAddressAttr)),
+           let bundleIDDescriptor = sourceDescriptor.coerce(toDescriptorType: typeApplicationBundleID),
+           let bundleId = bundleIDDescriptor.stringValue
+        {
+            return bundleId
         }
 
         // Fallback for apps that don't include the bundle ID attribute: read the
         // sender's PID from the event and resolve the bundle ID via NSRunningApplication.
         if let pidDescriptor = event.attributeDescriptor(forKeyword: AEKeyword(keySenderPIDAttr)) {
             let pid = pidDescriptor.int32Value
-            if pid > 0 {
-                if let app = NSRunningApplication(processIdentifier: pid) {
-                    return app.bundleIdentifier
-                }
+            if pid > 0, let app = NSRunningApplication(processIdentifier: pid) {
+                return app.bundleIdentifier
             }
         }
 

@@ -74,14 +74,14 @@ struct RuleEngine {
 
         // Check source app pattern
         if let sourceAppPattern = rule.sourceApp {
-            guard let sourceApp = request.sourceApp else { return nil }
-            guard matchesRegex(sourceAppPattern, against: sourceApp) != nil else { return nil }
+            guard let sourceApp = request.sourceApp,
+                  matchesRegex(sourceAppPattern, against: sourceApp) != nil else { return nil }
         }
 
         // Check source window title pattern
         if let sourceWindowTitlePattern = rule.sourceWindowTitle {
-            guard let sourceWindowTitle = request.sourceWindowTitle else { return nil }
-            guard matchesRegex(sourceWindowTitlePattern, against: sourceWindowTitle) != nil else { return nil }
+            guard let sourceWindowTitle = request.sourceWindowTitle,
+                  matchesRegex(sourceWindowTitlePattern, against: sourceWindowTitle) != nil else { return nil }
         }
 
         // All conditions matched - build action
