@@ -47,6 +47,17 @@ enum CheckStatus: String, Encodable {
 enum Permissions {
     // MARK: Accessibility
 
+    static var accessibilityPermissionLabel: String {
+        // macOS 27.3 splits this pane. Use the permission's name when the pane can vary.
+        if #available(macOS 27.3, *) {
+            return "Accessibility permission"
+        }
+        if #available(macOS 27, *) {
+            return "Device Control and Data Access"
+        }
+        return "Accessibility"
+    }
+
     /// Whether Accessibility (AX) is granted — no prompt.
     static func accessibilityGranted() -> Bool {
         AXIsProcessTrusted()
@@ -159,6 +170,18 @@ struct DoctorReport: Encodable {
         let status: CheckStatus
         /// One-line hint shown when the check is not passing.
         let detail: String?
+        let displayName: String
+
+        private enum CodingKeys: String, CodingKey {
+            case name, status, detail
+        }
+
+        init(name: String, status: CheckStatus, detail: String?, displayName: String? = nil) {
+            self.name = name
+            self.status = status
+            self.detail = detail
+            self.displayName = displayName ?? name
+        }
     }
 
     let checks: [Check]
@@ -170,10 +193,10 @@ struct DoctorReport: Encodable {
 
     /// Render as aligned `<symbol> <name>` lines with indented hints on failure.
     func textLines() -> [String] {
-        let width = checks.map(\.name.count).max() ?? 0
+        let width = checks.map(\.displayName.count).max() ?? 0
         var lines: [String] = []
         for check in checks {
-            let padded = check.name.padding(toLength: width, withPad: " ", startingAt: 0)
+            let padded = check.displayName.padding(toLength: width, withPad: " ", startingAt: 0)
             lines.append("\(check.status.symbol)  \(padded)")
             if check.status != .pass, check.status != .notApplicable, let detail = check.detail {
                 lines.append("   \(String(repeating: " ", count: width))  ↳ \(detail)")

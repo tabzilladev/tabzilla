@@ -20,6 +20,18 @@ static os_log_t ChromeLogger(void) {
 
 NSErrorDomain const TabzillaErrorDomain = @"dev.tabzilla.Tabzilla";
 
+static NSArray<NSString *> *TabTitles(SBElementArray<ChromeTab *> *tabs) {
+    @try {
+        return [tabs valueForKey:@"title"];
+    } @catch (NSException *exception) {
+        if (![exception.name isEqualToString:NSUndefinedKeyException]) {
+            @throw;
+        }
+        // Newer Chrome versions expose the same scripting property as "name".
+        return [tabs valueForKey:@"name"];
+    }
+}
+
 @implementation ChromeTabInfo
 @end
 
@@ -259,7 +271,9 @@ NSErrorDomain const TabzillaErrorDomain = @"dev.tabzilla.Tabzilla";
 }
 
 - (void)focusTabWithWindowId:(NSString *)windowId tabIndex:(NSInteger)tabIndex bundleId:(NSString *)bundleId {
-    ChromeApplication *chrome = [self chromeAppForBundleId:bundleId];
+    pid_t pid = [ChromeProcessLocator resolvePIDForBundleId:bundleId preferredUserDataDir:nil];
+    ChromeApplication *chrome = pid > 0 ? (ChromeApplication *)[SBApplication applicationWithProcessIdentifier:pid]
+                                        : (ChromeApplication *)[SBApplication applicationWithBundleIdentifier:bundleId];
     if (!chrome)
         return;
 
@@ -271,7 +285,35 @@ NSErrorDomain const TabzillaErrorDomain = @"dev.tabzilla.Tabzilla";
     // Set active tab and bring window to front
     [window setActiveTabIndex:tabIndex];
     [window setIndex:1];
-    [chrome activate];
+
+    NSRunningApplication *target = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    NSURL *applicationURL = target.bundleURL;
+    if (!NSApp || !applicationURL ||
+        [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleId].count != 1) {
+        [chrome activate];
+        return;
+    }
+
+    NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+    NSWorkspaceOpenConfiguration *configuration = [NSWorkspaceOpenConfiguration configuration];
+    configuration.activates = YES;
+    configuration.createsNewApplicationInstance = NO;
+    configuration.addsToRecentItems = NO;
+    configuration.promptsUserIfNeeded = NO;
+    os_log_info(
+        ChromeLogger(), "Requesting Chrome activation for PID %d, window %{public}@, foreground PID %d", pid, windowId,
+        workspace.frontmostApplication.processIdentifier);
+    [workspace openApplicationAtURL:applicationURL
+                      configuration:configuration
+                  completionHandler:^(NSRunningApplication *application, NSError *error) {
+                      if (error) {
+                          os_log_error(ChromeLogger(), "Chrome activation request failed: %{private}@", error);
+                          return;
+                      }
+                      os_log_info(
+                          ChromeLogger(), "Chrome activation requested PID %d, returned PID %d, foreground PID %d", pid,
+                          application.processIdentifier, workspace.frontmostApplication.processIdentifier);
+                  }];
 }
 
 - (void)navigateTabWithWindowId:(NSString *)windowId
@@ -311,9 +353,16 @@ NSErrorDomain const TabzillaErrorDomain = @"dev.tabzilla.Tabzilla";
     NSArray *windowIds = [windows valueForKey:@"id"];
     NSArray *givenNames = [windows valueForKey:@"givenName"];
     NSArray *activeTabIndices = [windows valueForKey:@"activeTabIndex"];
+    if (windowIds.count != givenNames.count || windowIds.count != activeTabIndices.count) {
+        // Chrome may open or close a window between the property requests.
+        return nil;
+    }
 
     NSInteger windowIndex = 0;
     for (ChromeWindow *window in windows) {
+        if (windowIndex >= windowIds.count) {
+            return nil;
+        }
         NSString *windowId = windowIds[windowIndex];
         NSString *givenName = givenNames[windowIndex];
         if ([givenName isEqual:[NSNull null]])
@@ -324,7 +373,11 @@ NSErrorDomain const TabzillaErrorDomain = @"dev.tabzilla.Tabzilla";
         SBElementArray<ChromeTab *> *tabsArray = window.tabs;
         NSArray *tabIds = [tabsArray valueForKey:@"id"];
         NSArray *tabURLs = [tabsArray valueForKey:@"URL"];
-        NSArray *tabTitles = [tabsArray valueForKey:@"title"];
+        NSArray *tabTitles = TabTitles(tabsArray);
+        if (tabIds.count != tabURLs.count || tabIds.count != tabTitles.count) {
+            // Avoid pairing properties from different tabs when the list changes mid-read.
+            return nil;
+        }
 
         NSMutableArray<NSDictionary *> *tabs = [NSMutableArray array];
         for (NSInteger tabIndex = 0; tabIndex < tabIds.count; tabIndex++) {
@@ -355,7 +408,7 @@ NSErrorDomain const TabzillaErrorDomain = @"dev.tabzilla.Tabzilla";
         windowIndex++;
     }
 
-    return result;
+    return windowIndex == windowIds.count ? result : nil;
 }
 
 @end
