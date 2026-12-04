@@ -19,7 +19,8 @@ enum DoctorEngine {
         checks.append(.init(
             name: "Accessibility",
             status: axOK ? .pass : .notDetermined,
-            detail: axOK ? nil : "needed to read the source window title for rule matching — run `tabz setup`"
+            detail: axOK ? nil : "needed to read the source window title for rule matching — run `tabz setup`",
+            displayName: Permissions.accessibilityPermissionLabel
         ))
 
         // Automation, per configured Chrome-family browser
@@ -187,21 +188,28 @@ extension CLI {
         }
 
         private func stepAccessibility() {
+            let label = Permissions.accessibilityPermissionLabel
             if Permissions.accessibilityGranted() {
-                print("✓ Accessibility — already granted.")
+                print("✓ \(label) — already granted.")
                 return
             }
-            print("→ Accessibility")
+            print("→ \(label)")
             print("  Tabzilla reads the title of the window you clicked a link in, so rules")
-            print("  can match on it. Grant Accessibility to enable that.")
+            print("  can match on it. Enable the permission to allow this.")
             print("")
+            if #available(macOS 27.3, *) {
+                print("  Follow the macOS permission prompt to enable Tabzilla in System Settings.")
+            } else {
+                print("  Open System Settings › Privacy & Security › \(label) and turn on Tabzilla.")
+            }
             Permissions.promptAccessibility()
-            Permissions.openSettings(Permissions.SettingsURL.accessibility)
-            print("  Opened System Settings › Privacy & Security › Accessibility.")
-            print("  Enable Tabzilla there (toggle it on), then press Enter to continue.")
+            if #unavailable(macOS 27.3) {
+                Permissions.openSettings(Permissions.SettingsURL.accessibility)
+            }
+            print("  Press Enter to continue after enabling Tabzilla.")
             waitForEnter()
             if Permissions.accessibilityGranted() {
-                print("  ✓ Accessibility granted.")
+                print("  ✓ \(label) granted.")
             } else {
                 print("  ✗ Still not granted — you can finish this later; re-run `tabz setup`.")
             }

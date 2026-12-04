@@ -121,4 +121,15 @@ final class PermissionsTests: XCTestCase {
 
         XCTAssertFalse(json.contains("detail"))
     }
+
+    func testDoctorReportUsesDisplayNameOnlyInText() throws {
+        let report = DoctorReport(checks: [
+            .init(name: "Accessibility", status: .pass, detail: nil, displayName: "Device Control and Data Access"),
+        ])
+
+        XCTAssertEqual(report.textLines(), ["✓  Device Control and Data Access"])
+        let json = try String(decoding: JSONEncoder().encode(report), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"name\":\"Accessibility\""))
+        XCTAssertFalse(json.contains("Device Control and Data Access"))
+    }
 }
