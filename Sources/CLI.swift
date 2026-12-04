@@ -446,8 +446,8 @@ enum DaemonPID {
     }
 
     static func getVersion() -> String? {
-        guard let pid = get(), isRunning(pid) else { return nil }
-        guard let app = NSRunningApplication(processIdentifier: pid),
+        guard let pid = get(), isRunning(pid),
+              let app = NSRunningApplication(processIdentifier: pid),
               let bundleURL = app.bundleURL else { return nil }
         let plistURL = bundleURL.appendingPathComponent("Contents/Info.plist")
         guard let plist = NSDictionary(contentsOf: plistURL) else { return nil }
