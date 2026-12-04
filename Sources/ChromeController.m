@@ -20,6 +20,18 @@ static os_log_t ChromeLogger(void) {
 
 NSErrorDomain const TabzillaErrorDomain = @"dev.tabzilla.Tabzilla";
 
+static NSArray<NSString *> *TabTitles(SBElementArray<ChromeTab *> *tabs) {
+    @try {
+        return [tabs valueForKey:@"title"];
+    } @catch (NSException *exception) {
+        if (![exception.name isEqualToString:NSUndefinedKeyException]) {
+            @throw;
+        }
+        // Newer Chrome versions expose the same scripting property as "name".
+        return [tabs valueForKey:@"name"];
+    }
+}
+
 @implementation ChromeTabInfo
 @end
 
@@ -311,9 +323,16 @@ NSErrorDomain const TabzillaErrorDomain = @"dev.tabzilla.Tabzilla";
     NSArray *windowIds = [windows valueForKey:@"id"];
     NSArray *givenNames = [windows valueForKey:@"givenName"];
     NSArray *activeTabIndices = [windows valueForKey:@"activeTabIndex"];
+    if (windowIds.count != givenNames.count || windowIds.count != activeTabIndices.count) {
+        // Chrome may open or close a window between the property requests.
+        return nil;
+    }
 
     NSInteger windowIndex = 0;
     for (ChromeWindow *window in windows) {
+        if (windowIndex >= windowIds.count) {
+            return nil;
+        }
         NSString *windowId = windowIds[windowIndex];
         NSString *givenName = givenNames[windowIndex];
         if ([givenName isEqual:[NSNull null]])
@@ -324,7 +343,11 @@ NSErrorDomain const TabzillaErrorDomain = @"dev.tabzilla.Tabzilla";
         SBElementArray<ChromeTab *> *tabsArray = window.tabs;
         NSArray *tabIds = [tabsArray valueForKey:@"id"];
         NSArray *tabURLs = [tabsArray valueForKey:@"URL"];
-        NSArray *tabTitles = [tabsArray valueForKey:@"title"];
+        NSArray *tabTitles = TabTitles(tabsArray);
+        if (tabIds.count != tabURLs.count || tabIds.count != tabTitles.count) {
+            // Avoid pairing properties from different tabs when the list changes mid-read.
+            return nil;
+        }
 
         NSMutableArray<NSDictionary *> *tabs = [NSMutableArray array];
         for (NSInteger tabIndex = 0; tabIndex < tabIds.count; tabIndex++) {
@@ -355,7 +378,7 @@ NSErrorDomain const TabzillaErrorDomain = @"dev.tabzilla.Tabzilla";
         windowIndex++;
     }
 
-    return result;
+    return windowIndex == windowIds.count ? result : nil;
 }
 
 @end
