@@ -271,7 +271,9 @@ static NSArray<NSString *> *TabTitles(SBElementArray<ChromeTab *> *tabs) {
 }
 
 - (void)focusTabWithWindowId:(NSString *)windowId tabIndex:(NSInteger)tabIndex bundleId:(NSString *)bundleId {
-    ChromeApplication *chrome = [self chromeAppForBundleId:bundleId];
+    pid_t pid = [ChromeProcessLocator resolvePIDForBundleId:bundleId preferredUserDataDir:nil];
+    ChromeApplication *chrome = pid > 0 ? (ChromeApplication *)[SBApplication applicationWithProcessIdentifier:pid]
+                                        : (ChromeApplication *)[SBApplication applicationWithBundleIdentifier:bundleId];
     if (!chrome)
         return;
 
@@ -283,7 +285,35 @@ static NSArray<NSString *> *TabTitles(SBElementArray<ChromeTab *> *tabs) {
     // Set active tab and bring window to front
     [window setActiveTabIndex:tabIndex];
     [window setIndex:1];
-    [chrome activate];
+
+    NSRunningApplication *target = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+    NSURL *applicationURL = target.bundleURL;
+    if (!NSApp || !applicationURL ||
+        [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleId].count != 1) {
+        [chrome activate];
+        return;
+    }
+
+    NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+    NSWorkspaceOpenConfiguration *configuration = [NSWorkspaceOpenConfiguration configuration];
+    configuration.activates = YES;
+    configuration.createsNewApplicationInstance = NO;
+    configuration.addsToRecentItems = NO;
+    configuration.promptsUserIfNeeded = NO;
+    os_log_info(
+        ChromeLogger(), "Requesting Chrome activation for PID %d, window %{public}@, foreground PID %d", pid, windowId,
+        workspace.frontmostApplication.processIdentifier);
+    [workspace openApplicationAtURL:applicationURL
+                      configuration:configuration
+                  completionHandler:^(NSRunningApplication *application, NSError *error) {
+                      if (error) {
+                          os_log_error(ChromeLogger(), "Chrome activation request failed: %{private}@", error);
+                          return;
+                      }
+                      os_log_info(
+                          ChromeLogger(), "Chrome activation requested PID %d, returned PID %d, foreground PID %d", pid,
+                          application.processIdentifier, workspace.frontmostApplication.processIdentifier);
+                  }];
 }
 
 - (void)navigateTabWithWindowId:(NSString *)windowId
